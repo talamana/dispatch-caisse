@@ -142,7 +142,7 @@ function dessinerTicket() {
   const cli = clientConnu();
   const hebdo = !!cli?.hebdo;
   $("#btn-encaisser").disabled = !c.lignes.length;
-  $("#btn-encaisser").textContent = !c.lignes.length ? "Encaisser" : hebdo ? `📅 Sur la facture de la semaine · ${fmt(c.total)}` : `Encaisser ${fmt(c.total)}`;
+  $("#btn-encaisser").textContent = !c.lignes.length ? "Encaisser" : hebdo ? `📅 Sur la facture de la semaine · ${fmt(c.total)}` : `Valider la commande · ${fmt(c.total)}`;
   $("#btn-encaisser").classList.toggle("hebdo", hebdo);
   $("#btn-devis").disabled = $("#btn-facture").disabled = !c.lignes.length;
   const champPct = $("#pourcentage");
@@ -203,12 +203,14 @@ async function encaisser(mode = "caisse") {
     + `<div class="discret" style="margin-top:6px"><span>Client</span><span>${echapper(nomClient || "De passage")} · ${echapper(TYPES_CLIENT[cli?.type || $("#type-client").value])}${cli ? "" : nomClient && mode !== "caisse" ? " (nouveau)" : ""}</span></div>`;
   const textes = {
     caisse: hebdo ? [`Sur la facture de la semaine ?`, `Ajouter ${fmt(c.total)}`, `Rien n'est encaissé maintenant : la commande ira sur la facture de lundi${cli.payeur ? ` adressée à <strong>${echapper(cli.payeur)}</strong>` : ""}.`]
-      : ["Encaisser ?", `Encaisser ${fmt(c.total)}`, ""],
+      : ["Commande directe : déjà payée ?", "", "Le revenu compte dans la compta à la date du paiement. Si le client paie plus tard (à la livraison), la commande reste « à encaisser » jusqu'à ce qu'on valide le paiement."],
     facture: ["Faire une facture ?", `Créer la facture ${fmt(c.total)}`, "La commande part en cuisine ; l'argent entre en compta quand la facture est payée."],
     devis: ["Faire un devis ?", `Créer le devis ${fmt(c.total)}`, "Rien n'est encaissé ni envoyé en cuisine. Le devis se transforme en facture quand le client accepte."],
   }[mode];
+  const direct = mode === "caisse" && !hebdo;
   const ok = await fenetre({ titre: textes[0], contenu: `<div class="recap">${recap}</div>${textes[2] ? `<p class="discret">${textes[2]}</p>` : ""}`,
-    boutons: [{ texte: "Retour" }, { texte: textes[1], classe: "principal", valeur: true }] });
+    boutons: direct ? [{ texte: "Retour" }, { texte: "🛵 Payé plus tard", valeur: "plus_tard" }, { texte: `💵 Payé maintenant · ${fmt(c.total)}`, classe: "principal", valeur: "paye" }]
+      : [{ texte: "Retour" }, { texte: textes[1], classe: "principal", valeur: true }] });
   if (!ok) return;
   const cmd = {
     uid: nouvelUid(), vendeur: memoire.lire(CLE_VENDEUR, "") || "Site",
@@ -218,6 +220,7 @@ async function encaisser(mode = "caisse") {
   };
   if (pctManuel !== null) cmd.pourcentage = pctManuel;
   if (mode === "facture") { cmd.mode = "facture"; cmd.creer_client = true; }
+  if (direct) cmd.paye = ok === "paye";
   let resultat = null, gardee = false;
   try { resultat = await rpc(mode === "devis" ? "caisse_devis" : "encaisser", { p: cmd }); }
   catch (err) {
@@ -234,7 +237,8 @@ async function encaisser(mode = "caisse") {
   else if (mode === "devis") { titre = `Devis ${resultat.numero} — ${fmt(resultat.total)}`; texte = `Devis créé pour ${echapper(resultat.client)}. Un gérant le retrouve dans « Devis & factures » pour l'imprimer ou le transformer en facture.`; }
   else if (resultat.mode === "facture") { titre = `Facture ${resultat.facture} — ${fmt(resultat.total)}`; texte = `Facture à payer créée pour ${echapper(resultat.client)}. Commande n°${resultat.vente_id} envoyée en cuisine 🍳.`; }
   else if (resultat.mode === "semaine") { titre = `Commande n°${resultat.vente_id} — ${fmt(resultat.total)}`; texte = `Ajoutée à la facture de la semaine${resultat.payeur ? ` (${echapper(resultat.payeur)})` : ""}. Envoyée en cuisine 🍳.`; }
-  else { titre = `Commande n°${resultat.vente_id} — ${fmt(resultat.total)}`; texte = "Enregistrée en compta et envoyée en cuisine 🍳."; }
+  else if (resultat.a_encaisser) { titre = `Commande n°${resultat.vente_id} — ${fmt(resultat.total)} à encaisser`; texte = "Envoyée en cuisine 🍳. Quand le client paie, valide le paiement (Cuisine › Livraisons, ou Compta › Ventes) : le revenu comptera à cette date."; }
+  else { titre = `Commande n°${resultat.vente_id} — ${fmt(resultat.total)}`; texte = "Payée : enregistrée en compta et envoyée en cuisine 🍳."; }
   await fenetre({ titre, contenu: `<div class="grosse-coche${gardee ? " attente" : ""}">${gardee ? "⏳" : mode === "devis" ? "📝" : "✓"}</div><p class="discret" style="text-align:center">${texte}</p>`,
     boutons: [{ texte: "Nouvelle commande", classe: "principal" }] });
 }

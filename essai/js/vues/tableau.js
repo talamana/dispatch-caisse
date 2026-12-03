@@ -27,6 +27,7 @@ export async function afficher(vue) {
   if (dp.faite) alertes.push(`✅ Déclaration de ${libelleMois(dp.mois)} faite.`);
   else if (dp.activite) alertes.push(`${dp.en_retard ? "⚠️ <strong>En retard</strong> —" : "🏛️"} Déclaration de ${libelleMois(dp.mois)} à faire avant le <strong>${dateFr(dp.limite)}</strong> (impôt : ${fmt(dp.impot)}) <a href="#/compta/bilan">Déclarer →</a>`);
   if (t.factures.n) alertes.push(`🧾 ${t.factures.n} facture(s) à encaisser : <strong>${fmt(t.factures.total)}</strong>${t.factures.en_retard ? ` · <span class="rouge">${t.factures.en_retard} en retard</span>` : ""} <a href="#/factures">Voir →</a>`);
+  if (t.a_encaisser?.n) alertes.push(`💵 ${t.a_encaisser.n} commande(s) directe(s) pas encore payée(s) : <strong>${fmt(t.a_encaisser.total)}</strong> <a href="#/compta/ventes">Encaisser →</a>`);
   if (t.a_facturer.total) alertes.push(`📅 Commandes de la semaine passée à facturer : <strong>${fmt(t.a_facturer.total)}</strong> <a href="#/factures">Facturer →</a>`);
   if (t.a_facturer.semaine_en_cours) alertes.push(`🗓️ Cette semaine, ${fmt(t.a_facturer.semaine_en_cours)} de commandes iront sur les factures de lundi prochain.`);
   if (t.dettes_fournisseurs.du_maintenant) alertes.push(`🚚 À payer aux fournisseurs (semaine passée) : <strong>${fmt(t.dettes_fournisseurs.du_maintenant)}</strong> <a href="#/stock/achats">Payer →</a>`);

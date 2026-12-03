@@ -1,11 +1,11 @@
 // Stock & achats (gérants) : stock par logement, stock de base et « à commander », inventaire,
 // achats (Raven / Sunny payés le lundi, supérette avancée par un gérant), dettes et remboursements.
-import { q, rpc, table } from "../api.js?v=20261203180315";
-import { lieuDAchat, prixChez } from "../cuisine_calc.js?v=20261203180315";
+import { q, rpc, table } from "../api.js?v=20261203181911";
+import { lieuDAchat, prixChez } from "../cuisine_calc.js?v=20261203181911";
 import {
-  $, $$, brancherActions, confirmer, dateCourte, echapper, fenetre, FOURNISSEURS, fmt, formulaireEnFenetre, messageErreur,
-  PAIEMENTS_ACHAT, PAYE_A_LA_SEMAINE, tableau, toast, versCentimes, enDollars,
-} from "../outils.js?v=20261203180315";
+  $, $$, brancherActions, confirmer, dateCourte, depuisChamp, echapper, fenetre, FOURNISSEURS, fmt, formulaireEnFenetre, messageErreur,
+  PAIEMENTS_ACHAT, PAYE_A_LA_SEMAINE, tableau, toast, versCentimes, enDollars, versChamp,
+} from "../outils.js?v=20261203181911";
 
 const ONGLETS = [["stock", "📦 Stock"], ["commander", "🛒 À commander"], ["achats", "🚚 Achats & dettes"], ["inventaire", "📝 Inventaire"], ["logements", "🏠 Logements"]];
 const nb = (v) => (Math.round(Number(v || 0) * 100) / 100).toLocaleString("fr-FR");
@@ -250,14 +250,20 @@ async function achats(zone) {
     $$("[data-payer-tout]", zone).forEach((b) => (b.onclick = () => payer(dettes[Number(b.dataset.payerTout)], true)));
     $$("[data-rembourser]", zone).forEach((b) => (b.onclick = async () => {
       const x = avances[Number(b.dataset.rembourser)];
-      if (!(await confirmer(`${x.gerant} a bien été remboursé de ${fmt(x.total)} ?`, "Oui, remboursé"))) return;
-      await rpc("rembourser_avances", { p_gerant: x.gerant }); toast(`Remboursement de ${x.gerant} noté.`); charger();
+      const quand = await demanderDate(`Rembourser ${x.gerant}`, `${x.gerant} a été remboursé de <strong>${fmt(x.total)}</strong> ?`,
+        "Ces dépenses comptent dans la compta (et la déclaration) du mois du remboursement.", "Oui, remboursé");
+      if (!quand) return;
+      try { await rpc("rembourser_avances", { p_gerant: x.gerant, p_quand: quand }); toast(`Remboursement de ${x.gerant} noté.`); }
+      catch (e) { toast(messageErreur(e), true); }
+      charger();
     }));
   };
   const payer = async (x, tout) => {
     const montant = tout ? x.total : x.du_maintenant;
-    if (!(await confirmer(`Payer ${fmt(montant)} à ${x.fournisseur} ? Une dépense « matières premières » est ajoutée à la compta.`, "Payer"))) return;
-    try { const r = await rpc("payer_fournisseur", { p_fournisseur: x.fournisseur, p_tout: tout }); toast(`${x.fournisseur} payé : ${fmt(r.total)}.`); }
+    const quand = await demanderDate(`Payer ${x.fournisseur}`, `Payer <strong>${fmt(montant)}</strong> à ${echapper(x.fournisseur)} ?`,
+      "Une dépense « matières premières » est ajoutée à la compta, à la date du paiement.", "Payer");
+    if (!quand) return;
+    try { const r = await rpc("payer_fournisseur", { p_fournisseur: x.fournisseur, p_tout: tout, p_quand: quand }); toast(`${x.fournisseur} payé : ${fmt(r.total)}.`); }
     catch (e) { toast(messageErreur(e), true); }
     charger();
   };
@@ -329,4 +335,15 @@ async function logements(zone) {
     },
   });
   await charger();
+}
+
+// Fenêtre « date du paiement » (aujourd'hui par défaut) ; renvoie la date ISO ou null
+async function demanderDate(titre, question, aide, bouton) {
+  return fenetre({ titre, contenu: `<p>${question}</p><form class="form"><label class="plein">Date du paiement
+      <input type="date" name="date" value="${versChamp(new Date().toISOString())}"></label></form><p class="discret">${aide}</p>`,
+    boutons: [{ texte: "Annuler" }, { texte: bouton, classe: "principal", action: async (z) => {
+      const d = $("[name=date]", z).value;
+      if (!d) throw new Error("Indique la date.");
+      return depuisChamp(d, false);
+    } }] });
 }

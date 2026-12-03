@@ -1,10 +1,11 @@
 // Compta : bilan et déclaration (Art. III), ventes de la caisse, recettes, dépenses, dons.
-import { clients, nomsClients, q, rpc, table } from "../api.js?v=20261203180315";
+import { clients, nomsClients, q, rpc, table } from "../api.js?v=20261203181911";
+import { encaisserVente } from "../encaissement.js?v=20261203181911";
 import {
   $, BENEFICIAIRES, bornesMois, brancherActions, CATEGORIES_DEPENSE, confirmer, dateCourte, dateFr, decalerMois, detailCA, detailDepenses, echapper,
   depuisChamp, fenetre, fmt, formulaireEnFenetre, libelleMois, messageErreur, moisCourant, NATURES_DON, options, pourcent, tableau, toast, TYPES_CLIENT,
   versChamp,
-} from "../outils.js?v=20261203180315";
+} from "../outils.js?v=20261203181911";
 
 const ONGLETS = [["bilan", "Bilan & déclaration"], ["ventes", "Ventes caisse"], ["recettes", "Recettes"], ["depenses", "Dépenses"], ["dons", "Dons"]];
 let mois = moisCourant();
@@ -41,14 +42,15 @@ async function modifierVente(v) {
         <datalist id="liste-clients-v">${liste.map((c) => `<option value="${echapper(c.nom)}">`).join("")}</datalist></label>
       <label>Type (si nouveau client)<select name="type_client" ${surFacture ? "disabled" : ""}>${Object.entries(TYPES_CLIENT).map(([k, t]) => `<option value="${k}"${k === v.type_client ? " selected" : ""}>${t}</option>`).join("")}</select></label>
       <label>Date et heure<input type="datetime-local" name="date" value="${versChamp(v.date, true)}"></label>
-      <label>Vendeur<input name="vendeur" value="${echapper(v.vendeur || "")}"></label></form>
+      <label>Vendeur<input name="vendeur" value="${echapper(v.vendeur || "")}"></label>
+      ${v.recette_id ? `<label>Payée le<input type="date" name="paye_le" value="${versChamp(v.paye_le)}"></label>` : ""}</form>
     <div class="etiquette" style="margin-top:14px">Articles</div><div id="art-v"></div>
     <div class="form" style="margin-top:8px"><label>Ajouter un article<select id="ajout-v" ${surFacture ? "disabled" : ""}><option value="">—</option>${articles.map((a) => `<option value="${echapper(a.id)}">${echapper(a.nom)} (${fmt(a.prix)})</option>`).join("")}</select></label>
       <label>Remise (−) / majoration (+) en %<input type="number" step="any" name="pct" value="${pctActuel}" ${surFacture ? "disabled" : ""}></label>
       <label>Rabais en $<input type="number" min="0" step="1" name="rabais" value="${v.rabais / 100}" ${surFacture ? "disabled" : ""}></label>
       <label>Total<strong id="total-v" style="font-size:20px"></strong></label></div>
     <p class="discret" style="margin-top:10px">${surFacture ? "Cette vente est sur une facture : ici, seuls la date et le vendeur changent. Pour le client ou les montants, corrige la facture (Devis & factures ✏️)."
-      : v.mode === "comptant" ? "La recette du chiffre d'affaires suit (client, date, montant). Les prix restent ceux du jour de la vente."
+      : v.mode === "comptant" ? (v.recette_id ? "La recette suit (client, montant) ; elle compte à la date du paiement." : "Pas encore payée : utilise « 💵 Encaisser » quand le client paie.") + " Les prix restent ceux du jour de la vente."
       : "Vente à la semaine : elle sera sur la facture du lundi du client choisi."} L'ancienne version est gardée dans l'historique.</p>
     ${histo ? `<details><summary class="discret">Historique des corrections</summary><ul class="discret">${histo}</ul></details>` : ""}`;
   const zoneArt = $("#art-v", contenu);
@@ -98,6 +100,7 @@ async function modifierVente(v) {
       }
       if (val("date") !== versChamp(v.date, true)) { if (!val("date")) throw new Error("Indique la date."); p.date = depuisChamp(val("date"), true); }
       if (val("vendeur") !== (v.vendeur || "")) p.vendeur = val("vendeur");
+      if (v.recette_id && val("paye_le") !== versChamp(v.paye_le)) { if (!val("paye_le")) throw new Error("Indique la date du paiement."); p.paye_le = depuisChamp(val("paye_le"), false); }
       if (!Object.keys(p).length) { toast("Rien n'a changé."); return; }
       try { await rpc("modifier_vente", { p_id: v.id, p }); toast(`Vente n°${v.id} corrigée.`); }
       catch (e) { throw new Error(messageErreur(e)); }
@@ -130,9 +133,11 @@ async function bilan(zone) {
         ${section("Chiffre d'affaires")}
         ${detailCA(b).map(detail).join("")}
         ${ligne("Total chiffre d'affaires", fmt(b.ca), true)}
+        ${b.a_encaisser?.n ? ligne(`<span class="orange">⏳ ${b.a_encaisser.n} commande(s) directe(s) pas encore encaissée(s) — comptées le jour du paiement</span>`, fmt(b.a_encaisser.total)) : ""}
         ${section("Dépenses déductibles")}
         ${detailDepenses(b, "deductibles").map(detail).join("")}
         ${ligne("Total dépenses déductibles", fmt(b.depenses_deductibles), true)}
+        ${b.avances_non_remboursees ? ligne(`<span class="orange">⏳ Avances des gérants pas encore remboursées — comptées le jour du remboursement</span>`, fmt(b.avances_non_remboursees)) : ""}
         ${b.depenses_en_attente ? ligne(`<span class="orange">⏳ « Autre » en attente de validation Mairie (non déduites)</span>`, fmt(b.depenses_en_attente)) : ""}
       </table></div>
       <div class="bloc"><table class="liste">
@@ -165,11 +170,13 @@ async function ventes(zone) {
   const charger = async () => {
     lignes = await q(table("ventes").select("*").gte("date", debut).lt("date", fin).order("date", { ascending: false }));
     const total = lignes.reduce((s, v) => s + v.total, 0), rabais = lignes.reduce((s, v) => s + v.rabais, 0);
+    const aEncaisser = lignes.filter((v) => v.mode === "comptant" && !v.recette_id);
     const parArticle = {};
     lignes.forEach((v) => v.lignes.forEach((l) => { parArticle[l.nom] = (parArticle[l.nom] || 0) + l.qte; }));
     const top = Object.entries(parArticle).sort((a, b) => b[1] - a[1]).slice(0, 8);
     zone.innerHTML = `<div class="kpis"><div class="kpi"><div class="etiquette">Commandes</div><div class="valeur">${lignes.length}</div></div>
       <div class="kpi"><div class="etiquette">Vendu</div><div class="valeur">${fmt(total)}</div>${lignes.some((v) => v.mode !== "comptant") ? `<div class="discret">dont ${fmt(lignes.filter((v) => v.mode !== "comptant").reduce((s2, v) => s2 + v.total, 0))} sur facture</div>` : ""}</div>
+      <div class="kpi"><div class="etiquette">À encaisser</div><div class="valeur ${aEncaisser.length ? "orange" : ""}">${fmt(aEncaisser.reduce((s2, v) => s2 + v.total, 0))}</div><div class="discret">${aEncaisser.length} commande${aEncaisser.length > 1 ? "s" : ""} directe${aEncaisser.length > 1 ? "s" : ""} pas encore payée${aEncaisser.length > 1 ? "s" : ""}</div></div>
       <div class="kpi"><div class="etiquette">Rabais accordés</div><div class="valeur">${fmt(rabais)}</div></div>
       <div class="kpi"><div class="etiquette">Meilleure vente</div><div class="valeur" style="font-size:20px">${top[0] ? `${echapper(top[0][0])} ×${top[0][1]}` : "—"}</div></div></div>
       <div class="bloc">${tableau(lignes, [
@@ -180,14 +187,22 @@ async function ventes(zone) {
           v.rabais ? `<span class="badge vert">−${fmt(v.rabais)}${v.motif_rabais ? " · " + echapper(v.motif_rabais) : ""}</span>` : ""].join(" ") },
         { titre: "Client", rendu: (v) => `${echapper(v.client_nom || "De passage")} <span class="discret">${echapper(TYPES_CLIENT[v.type_client] || "")}</span>`
           + (v.mode === "semaine" ? `<div><span class="badge orange">📅 ${v.facture_id ? "facturée" : "facture du lundi"}</span></div>`
-            : v.mode === "facture" ? '<div><span class="badge orange">🧾 sur facture</span></div>' : "") },
+            : v.mode === "facture" ? '<div><span class="badge orange">🧾 sur facture</span></div>'
+            : v.recette_id ? (v.paye_le ? `<div class="discret">💵 payée le ${dateCourte(v.paye_le)}</div>` : "") : '<div><span class="badge orange">⏳ à encaisser</span></div>') },
         { titre: "Vendeur", rendu: (v) => echapper(v.vendeur || "—") },
         { titre: "Total", classe: "droite", rendu: (v) => `<strong>${fmt(v.total)}</strong>` },
-      ], { vide: "Aucune vente ce mois-ci.", actions: () => `<button class="btn petit icone" data-action="modifier" title="Modifier (client, date, articles…)">✏️</button> <button class="btn petit" data-action="annuler" title="Annuler la vente">Annuler</button>`,
+      ], { vide: "Aucune vente ce mois-ci.", actions: (v) => (v.mode === "comptant" && !v.recette_id ? `<button class="btn petit vert" data-action="encaisser">💵 Encaisser</button> `
+          : v.mode === "comptant" ? `<button class="btn petit icone" data-action="desencaisser" title="Annuler l'encaissement (redevient « à encaisser »)">↩︎</button> ` : "")
+          + `<button class="btn petit icone" data-action="modifier" title="Modifier (client, date, articles…)">✏️</button> <button class="btn petit" data-action="annuler" title="Annuler la vente">Annuler</button>`,
         pied: `<td colspan="6">Total</td><td class="droite">${fmt(total)}</td><td></td>` })}</div>`;
   };
   brancherActions(zone, () => lignes, {
     modifier: async (v) => { if (await modifierVente(v)) charger(); },
+    encaisser: async (v) => { if (await encaisserVente(v)) charger(); },
+    desencaisser: async (v) => {
+      if (!(await confirmer(`Annuler l'encaissement de la commande n°${v.id} (${fmt(v.total)}) ? La recette est retirée ; la commande redevient « à encaisser ».`, "Annuler l'encaissement"))) return;
+      await rpc("annuler_encaissement_vente", { p_id: v.id }); toast("Encaissement annulé."); charger();
+    },
     annuler: async (v) => {
       if (!(await confirmer(`Annuler la vente n°${v.id} (${fmt(v.total)}) ? ${v.mode === "comptant" ? "La recette sera retirée de la compta." : "Elle ne sera pas facturée."}`, "Annuler la vente"))) return;
       await rpc("annuler_vente", { p_id: v.id }); toast("Vente annulée."); charger();

@@ -5,6 +5,7 @@
 // - Commandes : tickets courts et colorés, avec l'avancement plat par plat.
 // - Recettes : toutes les recettes du jeu, et un calcul pour préparer à l'avance.
 import { rpc } from "../api.js";
+import { encaisserVente } from "../encaissement.js";
 import { besoins, indexer, lieuDAchat, normIngredient } from "../cuisine_calc.js";
 import { $, $$, echapper, fenetre, fmt, messageErreur, toast } from "../outils.js";
 
@@ -314,7 +315,7 @@ function tickets(ctx) {
 
 // --- Livraisons : on cuisine chez nous puis on livre ; le résumé garde la trace --------------------------
 const MODES = {
-  comptant: (c) => `💵 payé à la caisse (${fmt(c.total)})`,
+  comptant: (c) => (c.a_encaisser ? `⏳ à encaisser : ${fmt(c.total)} (le client paie à la livraison)` : `💵 payé (${fmt(c.total)})`),
   semaine: (c) => `📅 sur la facture du lundi${c.payeur ? ` → ${c.payeur}` : ""} (${fmt(c.total)})`,
   facture: (c) => `🧾 facture ${c.facture || ""} à payer (${fmt(c.total)})`,
 };
@@ -333,8 +334,19 @@ async function livrer(ctx, c) {
   const par = ctx.par();
   if (!pret && !(await fenetre({ titre: `Livrer la commande n°${c.id} ?`, contenu: "<p>Tous les plats ne sont pas marqués prêts. La livrer quand même ?</p>",
     boutons: [{ texte: "Retour" }, { texte: "Livrée quand même", classe: "principal", valeur: true }] }))) return;
-  try { await rpc("livrer", { p_id: c.id, p_par: par }); toast(`🚚 Commande n°${c.id} livrée${c.client ? ` à ${c.client}` : ""}.`); await ctx.recharger(); }
-  catch (err) { toast(messageErreur(err), true); }
+  let paye = false;
+  if (c.a_encaisser) {
+    const r = await fenetre({ titre: `Commande n°${c.id} — ${fmt(c.total)}`, contenu: `<p>Le client a-t-il payé ?</p>
+      <p class="discret">Si ce n'est pas encore le cas, la commande reste « à encaisser » (Livraisons › Résumé, ou Compta › Ventes).</p>`,
+      boutons: [{ texte: "Retour" }, { texte: "Livrée, pas encore payée", valeur: "non" }, { texte: "💵 Livrée et payée", classe: "principal", valeur: "oui" }] });
+    if (!r) return;
+    paye = r === "oui";
+  }
+  try {
+    await rpc("livrer", { p_id: c.id, p_par: par });
+    if (paye) await rpc("encaisser_vente", { p_id: c.id, p_quand: new Date().toISOString(), p_par: par });
+    toast(`🚚 Commande n°${c.id} livrée${c.client ? ` à ${c.client}` : ""}${paye ? " et encaissée" : ""}.`); await ctx.recharger();
+  } catch (err) { toast(messageErreur(err), true); }
 }
 
 let joursResume = 1;
@@ -380,7 +392,7 @@ async function livraisons(ctx) {
           ${liv.length ? `<table class="liste compacte"><tbody>${liv.map((l) => `<tr><td class="nowrap">${heure(l.livree_le || l.date)}</td>
             <td><span class="puce-cmd" style="--c:${couleur(l.id)}">N°${l.id}</span></td>
             <td><strong>${echapper(l.client || "De passage")}</strong><div class="discret">${echapper(contenu(l).join(", "))}</div></td>
-            <td class="discret">${echapper((MODES[l.mode] || MODES.comptant)(l).split(" (")[0])}${l.livre_par ? `<div>🚚 ${echapper(l.livre_par)}</div>` : ""}</td>
+            <td class="discret">${l.a_encaisser ? `<button class="btn petit vert" data-encaisser="${l.id}">💵 Encaisser</button>` : echapper((MODES[l.mode] || MODES.comptant)(l).split(" (")[0])}${l.livre_par ? `<div>🚚 ${echapper(l.livre_par)}</div>` : ""}</td>
             <td class="droite nowrap"><strong>${fmt(l.total)}</strong></td></tr>`).join("")}</tbody></table>` : ""}
           ${cui.size ? `<div class="discret cuissons-jour">🍳 Cuisiné : ${[...cui].map(([n, e]) => `${e.portions} ${echapper(n)}${e.par.size ? ` (${echapper([...e.par].join(", "))})` : ""}`).join(" · ")}</div>` : ""}</div>`;
       }).join("") : '<div class="vide">Aucune livraison ni cuisson sur cette période.</div>'}
@@ -394,6 +406,11 @@ async function livraisons(ctx) {
       return copier([`📜 Le Dispatch — ${libelleJour(k)}`, `${liv.length} livraison(s) · ${fmt(liv.reduce((s2, l) => s2 + l.total, 0))}`,
         ...liv.map((l) => `- ${heure(l.livree_le || l.date)} N°${l.id} ${l.client || "De passage"} : ${contenu(l).join(", ")} — ${fmt(l.total)}${l.livre_par ? ` (livré par ${l.livre_par})` : ""}`),
         cui.size ? `Cuisiné : ${[...cui].map(([n, x]) => `${x.portions} ${n}`).join(", ")}` : ""].filter(Boolean).join("\n").replace(/\u202f|\u00a0/g, " "));
+    }
+    const enc = e.target.closest("[data-encaisser]");
+    if (enc) {
+      const l = resume.livrees.find((x) => x.id === Number(enc.dataset.encaisser));
+      return encaisserVente(l, ctx.par()).then((ok) => ok && livraisons(ctx));
     }
     const carte = e.target.closest(".bon-livraison"); if (!carte) return;
     const c = d.commandes.find((x) => x.id === Number(carte.dataset.id)); if (!c) return;
