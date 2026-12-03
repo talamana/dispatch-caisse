@@ -16,7 +16,7 @@ export const sb = window.supabase.createClient(CFG.url, CFG.cle, {
       const entetes = new Headers(options.headers || {});
       if (jeton) entetes.set("x-gerant", jeton);
       // version de test : base locale dans le navigateur, la vraie base n'est jamais contactée
-      if (CFG.essai) return (await import("./essai/backend.js")).fauxFetch(url, { ...options, headers: entetes });
+      if (CFG.essai) return (await import("./essai/backend.js?v=20261203180315")).fauxFetch(url, { ...options, headers: entetes });
       return fetch(url, { ...options, headers: entetes });
     },
   },

@@ -1,8 +1,8 @@
 // Devis et factures : création, encaissement, conversion, impression.
-import { clients, facturerSiBesoin, nomsClients, oublierClients, q, rpc, table } from "../api.js";
+import { clients, facturerSiBesoin, nomsClients, oublierClients, q, rpc, table } from "../api.js?v=20261203180315";
 import {
   $, $$, brancherActions, confirmer, dateCourte, depuisChamp, echapper, fenetre, fmt, messageErreur, semaineFr, tableau, toast, TYPES_CLIENT, versCentimes, versChamp,
-} from "../outils.js";
+} from "../outils.js?v=20261203180315";
 
 const STATUTS = {
   en_attente: ["⏳ En attente", "orange"], accepte: ["✅ Accepté", "vert"], refuse: ["❌ Refusé", "rouge"], converti: ["🧾 Facturé", ""],

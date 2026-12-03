@@ -4,9 +4,9 @@
 //   « Cuire » retire les ingrédients du stock et donne les portions aux commandes les plus anciennes.
 // - Commandes : tickets courts et colorés, avec l'avancement plat par plat.
 // - Recettes : toutes les recettes du jeu, et un calcul pour préparer à l'avance.
-import { rpc } from "../api.js";
-import { besoins, indexer, lieuDAchat, normIngredient } from "../cuisine_calc.js";
-import { $, $$, echapper, fenetre, fmt, messageErreur, toast } from "../outils.js";
+import { rpc } from "../api.js?v=20261203180315";
+import { besoins, indexer, lieuDAchat, normIngredient } from "../cuisine_calc.js?v=20261203180315";
+import { $, $$, echapper, fenetre, fmt, messageErreur, toast } from "../outils.js?v=20261203180315";
 
 const RAFRAICHIR_MS = 8000;
 const memoire = {

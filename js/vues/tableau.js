@@ -1,6 +1,6 @@
 // Tableau de bord : le mois en cours en un coup d'œil.
-import { facturerSiBesoin, rpc, q, table } from "../api.js";
-import { CATEGORIES_DEPENSE, dateFr, echapper, fmt, libelleMois, pourcent, toast, TYPES_CLIENT } from "../outils.js";
+import { facturerSiBesoin, rpc, q, table } from "../api.js?v=20261203180315";
+import { CATEGORIES_DEPENSE, dateFr, echapper, fmt, libelleMois, pourcent, toast, TYPES_CLIENT } from "../outils.js?v=20261203180315";
 
 function seuil(benefice, reglages) {
   const tranches = reglages?.tranches || [[50000, 0], [150000, 0.2], [null, 0.3]];

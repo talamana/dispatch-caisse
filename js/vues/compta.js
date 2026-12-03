@@ -1,10 +1,10 @@
 // Compta : bilan et déclaration (Art. III), ventes de la caisse, recettes, dépenses, dons.
-import { clients, nomsClients, q, rpc, table } from "../api.js";
+import { clients, nomsClients, q, rpc, table } from "../api.js?v=20261203180315";
 import {
   $, BENEFICIAIRES, bornesMois, brancherActions, CATEGORIES_DEPENSE, confirmer, dateCourte, dateFr, decalerMois, detailCA, detailDepenses, echapper,
   depuisChamp, fenetre, fmt, formulaireEnFenetre, libelleMois, messageErreur, moisCourant, NATURES_DON, options, pourcent, tableau, toast, TYPES_CLIENT,
   versChamp,
-} from "../outils.js";
+} from "../outils.js?v=20261203180315";
 
 const ONGLETS = [["bilan", "Bilan & déclaration"], ["ventes", "Ventes caisse"], ["recettes", "Recettes"], ["depenses", "Dépenses"], ["dons", "Dons"]];
 let mois = moisCourant();
