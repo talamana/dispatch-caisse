@@ -1,8 +1,9 @@
 // Compta : bilan et déclaration (Art. III), ventes de la caisse, recettes, dépenses, dons.
 import { clients, nomsClients, q, rpc, table } from "../api.js";
 import {
-  $, BENEFICIAIRES, bornesMois, brancherActions, CATEGORIES_DEPENSE, confirmer, dateCourte, dateFr, decalerMois, echapper,
-  fmt, formulaireEnFenetre, libelleMois, moisCourant, NATURES_DON, options, pourcent, tableau, toast, TYPES_CLIENT,
+  $, BENEFICIAIRES, bornesMois, brancherActions, CATEGORIES_DEPENSE, confirmer, dateCourte, dateFr, decalerMois, detailCA, detailDepenses, echapper,
+  depuisChamp, fenetre, fmt, formulaireEnFenetre, libelleMois, messageErreur, moisCourant, NATURES_DON, options, pourcent, tableau, toast, TYPES_CLIENT,
+  versChamp,
 } from "../outils.js";
 
 const ONGLETS = [["bilan", "Bilan & déclaration"], ["ventes", "Ventes caisse"], ["recettes", "Recettes"], ["depenses", "Dépenses"], ["dons", "Dons"]];
@@ -25,11 +26,91 @@ export async function afficher(vue, params) {
   await ({ bilan, ventes, recettes, depenses, dons })[onglet](zone);
 }
 
+// --- Corriger une vente de la caisse --------------------------------------------------------------------------
+async function modifierVente(v) {
+  const [liste, carte] = await Promise.all([clients(), rpc("carte")]);
+  const articles = carte.articles || [];
+  const pctActuel = v.pourcentage ?? (v.sous_total ? Math.round((v.ajustement * 1000) / v.sous_total) / 10 : 0);
+  const surFacture = v.facture_id && v.mode !== "comptant";
+  let lignesV = v.lignes.map((l) => ({ ...l }));
+  const contenu = document.createElement("div");
+  const histo = (v.modifications || []).slice().reverse().map((m) =>
+    `<li>${dateCourte(m.quand, true)} : ${echapper(Object.keys(m.apres || {}).filter((k) => !["ajustement", "payeur_id", "type_client"].includes(k)).join(", "))}${m.avant?.total != null ? ` (total ${fmt(m.avant.total)} → ${fmt(m.apres.total)})` : ""}</li>`).join("");
+  contenu.innerHTML = `<form class="form">
+      <label>Client (vide = de passage)<input name="client" list="liste-clients-v" value="${echapper(v.client_nom || "")}" ${surFacture ? "disabled" : ""}>
+        <datalist id="liste-clients-v">${liste.map((c) => `<option value="${echapper(c.nom)}">`).join("")}</datalist></label>
+      <label>Type (si nouveau client)<select name="type_client" ${surFacture ? "disabled" : ""}>${Object.entries(TYPES_CLIENT).map(([k, t]) => `<option value="${k}"${k === v.type_client ? " selected" : ""}>${t}</option>`).join("")}</select></label>
+      <label>Date et heure<input type="datetime-local" name="date" value="${versChamp(v.date, true)}"></label>
+      <label>Vendeur<input name="vendeur" value="${echapper(v.vendeur || "")}"></label></form>
+    <div class="etiquette" style="margin-top:14px">Articles</div><div id="art-v"></div>
+    <div class="form" style="margin-top:8px"><label>Ajouter un article<select id="ajout-v" ${surFacture ? "disabled" : ""}><option value="">—</option>${articles.map((a) => `<option value="${echapper(a.id)}">${echapper(a.nom)} (${fmt(a.prix)})</option>`).join("")}</select></label>
+      <label>Remise (−) / majoration (+) en %<input type="number" step="any" name="pct" value="${pctActuel}" ${surFacture ? "disabled" : ""}></label>
+      <label>Rabais en $<input type="number" min="0" step="1" name="rabais" value="${v.rabais / 100}" ${surFacture ? "disabled" : ""}></label>
+      <label>Total<strong id="total-v" style="font-size:20px"></strong></label></div>
+    <p class="discret" style="margin-top:10px">${surFacture ? "Cette vente est sur une facture : ici, seuls la date et le vendeur changent. Pour le client ou les montants, corrige la facture (Devis & factures ✏️)."
+      : v.mode === "comptant" ? "La recette du chiffre d'affaires suit (client, date, montant). Les prix restent ceux du jour de la vente."
+      : "Vente à la semaine : elle sera sur la facture du lundi du client choisi."} L'ancienne version est gardée dans l'historique.</p>
+    ${histo ? `<details><summary class="discret">Historique des corrections</summary><ul class="discret">${histo}</ul></details>` : ""}`;
+  const zoneArt = $("#art-v", contenu);
+  const arrondi = (c) => Math.round(c / 100) * 100;
+  const calculer = () => {
+    const sous = arrondi(lignesV.reduce((t, l) => t + l.prix * l.qte, 0));
+    const pct = Number($("[name=pct]", contenu).value) || 0, ajust = arrondi(sous * pct / 100);
+    const rab = Math.min(arrondi((Number($("[name=rabais]", contenu).value) || 0) * 100), sous + ajust);
+    $("#total-v", contenu).textContent = fmt(sous + ajust - rab);
+  };
+  const dessiner = () => {
+    zoneArt.innerHTML = lignesV.map((l, i) => `<div class="ligne-doc" data-i="${i}"><span>${echapper(l.nom)}</span>
+      <input class="champ" type="number" min="1" max="999" step="1" value="${l.qte}" ${surFacture ? "disabled" : ""}><span class="discret">× ${fmt(l.prix)}</span>
+      <span class="total">${fmt(l.prix * l.qte)}</span><button class="btn petit icone" type="button" title="Retirer" ${surFacture ? "disabled" : ""}>✕</button></div>`).join("");
+    zoneArt.querySelectorAll(".ligne-doc").forEach((el) => {
+      const i = Number(el.dataset.i);
+      $("input", el).oninput = (e) => { lignesV[i].qte = Math.max(1, Math.round(Number(e.target.value) || 1)); $(".total", el).textContent = fmt(lignesV[i].prix * lignesV[i].qte); calculer(); };
+      $("button", el).onclick = () => { lignesV.splice(i, 1); dessiner(); };
+    });
+    calculer();
+  };
+  $("#ajout-v", contenu).onchange = (e) => {
+    const a = articles.find((x) => x.id === e.target.value); e.target.value = "";
+    if (!a) return;
+    const deja = lignesV.find((l) => l.id === a.id);
+    if (deja) deja.qte += 1; else lignesV.push({ id: a.id, nom: a.nom, qte: 1, prix: a.prix });
+    dessiner();
+  };
+  ["pct", "rabais"].forEach((n) => $(`[name=${n}]`, contenu).addEventListener("input", calculer));
+  dessiner();
+  return fenetre({ titre: `Modifier la vente n°${v.id}`, contenu, large: true, boutons: [{ texte: "Annuler" }, {
+    texte: "Enregistrer les corrections", classe: "principal", action: async () => {
+      const p = {}, val = (n) => $(`[name=${n}]`, contenu).value.trim();
+      if (!surFacture) {
+        const nom = val("client"), type = val("type_client");
+        if (nom !== (v.client_nom || "") || (type !== v.type_client && !liste.some((c) => c.nom.toLowerCase() === nom.toLowerCase()))) {
+          const connu = liste.find((c) => c.nom.toLowerCase() === nom.toLowerCase());
+          if (connu) p.client_id = connu.id; else { p.client = nom; p.type_client = type; }
+        }
+        if (!lignesV.length) throw new Error("Il faut au moins un article (sinon, annule la vente).");
+        const memes = lignesV.length === v.lignes.length && lignesV.every((l, i) => l.id === v.lignes[i].id && l.qte === v.lignes[i].qte);
+        if (!memes) p.lignes = lignesV.map((l) => ({ id: l.id, nom: l.nom, qte: l.qte }));
+        const pct = Number(val("pct")) || 0;
+        if (pct !== pctActuel) p.pourcentage = pct;
+        const rab = Math.round((Number(val("rabais")) || 0) * 100);
+        if (rab !== v.rabais) p.rabais = rab;
+      }
+      if (val("date") !== versChamp(v.date, true)) { if (!val("date")) throw new Error("Indique la date."); p.date = depuisChamp(val("date"), true); }
+      if (val("vendeur") !== (v.vendeur || "")) p.vendeur = val("vendeur");
+      if (!Object.keys(p).length) { toast("Rien n'a changé."); return; }
+      try { await rpc("modifier_vente", { p_id: v.id, p }); toast(`Vente n°${v.id} corrigée.`); }
+      catch (e) { throw new Error(messageErreur(e)); }
+    } }] });
+}
+
 // --- Bilan et déclaration ------------------------------------------------------------------------------
 async function bilan(zone) {
   const b = await rpc("bilan", { p_mois: mois });
   const ligne = (texte, montant, gras) => `<tr><td>${gras ? `<strong>${texte}</strong>` : texte}</td><td class="droite nowrap">${gras ? `<strong>${montant}</strong>` : montant}</td></tr>`;
   const section = (t) => `<tr><td colspan="2" class="discret" style="padding-top:16px;font-size:12px;letter-spacing:1px;text-transform:uppercase">${t}</td></tr>`;
+  const detail = ([t, sous, m]) => ligne(`${echapper(t)}${sous ? `<div class="discret" style="font-size:12px">${echapper(sous)}</div>` : ""}`, fmt(m));
+  const autres = detailDepenses(b, "autres");
   const decl = b.declaration;
   const enCours = mois >= moisCourant();
   const enRetard = !decl && !enCours && new Date() > new Date(b.limite_declaration);
@@ -47,10 +128,10 @@ async function bilan(zone) {
     <div class="grille-2">
       <div class="bloc"><table class="liste">
         ${section("Chiffre d'affaires")}
-        ${Object.entries(b.ca_par_type).map(([k, v]) => ligne(`Recettes — ${TYPES_CLIENT[k] || k}`, fmt(v))).join("")}
+        ${detailCA(b).map(detail).join("")}
         ${ligne("Total chiffre d'affaires", fmt(b.ca), true)}
         ${section("Dépenses déductibles")}
-        ${Object.entries(b.deductibles_par_categorie).map(([k, v]) => ligne(CATEGORIES_DEPENSE[k] || k, fmt(v))).join("")}
+        ${detailDepenses(b, "deductibles").map(detail).join("")}
         ${ligne("Total dépenses déductibles", fmt(b.depenses_deductibles), true)}
         ${b.depenses_en_attente ? ligne(`<span class="orange">⏳ « Autre » en attente de validation Mairie (non déduites)</span>`, fmt(b.depenses_en_attente)) : ""}
       </table></div>
@@ -62,6 +143,7 @@ async function bilan(zone) {
         ${section("Après impôt (non déductible)")}
         ${ligne("Rémunération des intérimaires", fmt(b.paies))}
         ${ligne("Parts patronales", fmt(b.parts_patronales))}
+        ${autres.map(detail).join("")}
         ${ligne("Dépenses non déductibles et en attente", fmt(b.depenses_non_deductibles + b.depenses_en_attente))}
         ${ligne("Dons", fmt(b.dons))}
         ${ligne("Résultat net", fmt(b.resultat_net), true)}
@@ -91,7 +173,7 @@ async function ventes(zone) {
       <div class="kpi"><div class="etiquette">Rabais accordés</div><div class="valeur">${fmt(rabais)}</div></div>
       <div class="kpi"><div class="etiquette">Meilleure vente</div><div class="valeur" style="font-size:20px">${top[0] ? `${echapper(top[0][0])} ×${top[0][1]}` : "—"}</div></div></div>
       <div class="bloc">${tableau(lignes, [
-        { titre: "N°", rendu: (v) => `<strong>${v.id}</strong>` },
+        { titre: "N°", rendu: (v) => `<strong>${v.id}</strong>` + ((v.modifications || []).length ? ` <span class="discret" title="Corrigée">✏️</span>` : "") },
         { titre: "Date", rendu: (v) => dateCourte(v.date, true) },
         { titre: "Commande", rendu: (v) => echapper(v.lignes.map((l) => `${l.qte}× ${l.nom}`).join(", ")) },
         { titre: "Tarif / rabais", rendu: (v) => [v.ajustement ? `<span class="badge">${echapper(v.tarif)} ${v.ajustement > 0 ? "+" : ""}${fmt(v.ajustement)}</span>` : "",
@@ -101,10 +183,11 @@ async function ventes(zone) {
             : v.mode === "facture" ? '<div><span class="badge orange">🧾 sur facture</span></div>' : "") },
         { titre: "Vendeur", rendu: (v) => echapper(v.vendeur || "—") },
         { titre: "Total", classe: "droite", rendu: (v) => `<strong>${fmt(v.total)}</strong>` },
-      ], { vide: "Aucune vente ce mois-ci.", actions: () => `<button class="btn petit" data-action="annuler" title="Annuler la vente">Annuler</button>`,
+      ], { vide: "Aucune vente ce mois-ci.", actions: () => `<button class="btn petit icone" data-action="modifier" title="Modifier (client, date, articles…)">✏️</button> <button class="btn petit" data-action="annuler" title="Annuler la vente">Annuler</button>`,
         pied: `<td colspan="6">Total</td><td class="droite">${fmt(total)}</td><td></td>` })}</div>`;
   };
   brancherActions(zone, () => lignes, {
+    modifier: async (v) => { if (await modifierVente(v)) charger(); },
     annuler: async (v) => {
       if (!(await confirmer(`Annuler la vente n°${v.id} (${fmt(v.total)}) ? ${v.mode === "comptant" ? "La recette sera retirée de la compta." : "Elle ne sera pas facturée."}`, "Annuler la vente"))) return;
       await rpc("annuler_vente", { p_id: v.id }); toast("Vente annulée."); charger();

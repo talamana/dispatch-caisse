@@ -229,3 +229,19 @@ export const CATEGORIES_DEPENSE = {
 export const BENEFICIAIRES = { association: "Association", parti_politique: "Parti politique", syndicat: "Syndicat" };
 export const NATURES_DON = { monetaire: "Monétaire", bien_service: "Bien ou service" };
 export const options = (dico) => Object.entries(dico);
+
+// --- Bilan détaillé (écran et déclaration imprimée) ------------------------------------------------------
+// [libellé, détail, montant] : qui a payé (par client) et à qui / pour quoi on a dépensé
+export function detailCA(b) {
+  if (!b.ca_par_client) return Object.entries(b.ca_par_type || {}).map(([k, v]) => [`Recettes — ${TYPES_CLIENT[k] || k}`, "", v]);
+  return b.ca_par_client.map((c) => [c.client, `${TYPES_CLIENT[c.type] || c.type} · ${c.n} paiement${c.n > 1 ? "s" : ""}`, c.montant]);
+}
+export function detailDepenses(b, quoi) {   // quoi : "deductibles" | "autres"
+  if (!b.depenses_detail) {
+    return quoi === "deductibles" ? Object.entries(b.deductibles_par_categorie || {}).map(([k, v]) => [CATEGORIES_DEPENSE[k] || k, "", v]) : [];
+  }
+  return b.depenses_detail.filter((d) => (quoi === "deductibles" ? d.deductible : !d.deductible)).map((d) => [
+    d.libelle,
+    [CATEGORIES_DEPENSE[d.categorie] || d.categorie, d.details, d.n > 1 ? `${d.n} dépenses` : "", d.en_attente ? "en attente de validation Mairie" : ""].filter(Boolean).join(" · "),
+    d.montant]);
+}
