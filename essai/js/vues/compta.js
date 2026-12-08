@@ -7,7 +7,7 @@ import {
   versChamp,
 } from "../outils.js";
 
-const ONGLETS = [["bilan", "Bilan & déclaration"], ["ventes", "Ventes caisse"], ["recettes", "Recettes"], ["depenses", "Dépenses"], ["dons", "Dons"]];
+const ONGLETS = [["banque", "🏦 Compte bancaire"], ["bilan", "Bilan & déclaration"], ["ventes", "Ventes caisse"], ["recettes", "Recettes"], ["depenses", "Dépenses"], ["dons", "Dons"]];
 let mois = moisCourant();
 
 export async function afficher(vue, params) {
@@ -24,7 +24,70 @@ export async function afficher(vue, params) {
   $("#mois-apres", vue).onclick = () => { location.hash = `#/compta/${onglet}/${decalerMois(mois, 1)}`; };
   vue.querySelectorAll("[data-onglet]").forEach((b) => (b.onclick = () => { location.hash = `#/compta/${b.dataset.onglet}/${mois}`; }));
   const zone = $("#contenu", vue);
-  await ({ bilan, ventes, recettes, depenses, dons })[onglet](zone);
+  await ({ banque, bilan, ventes, recettes, depenses, dons })[onglet](zone);
+}
+
+// --- Compte bancaire ----------------------------------------------------------------------------------------
+const SOURCES_BANQUE = { banque: "🏦", recette: "💵", depense: "🧾", paie: "👷", part_patronale: "🏛️", don: "🎁", impot: "🏛️" };
+const TYPES_OPERATION = { apport: "Apport (fonds de roulement)", retrait: "Retrait", correction: "Correction", autre: "Autre" };
+let nombreBanque = 100;
+async function banque(zone) {
+  const b = await rpc("banque", { p_nombre: nombreBanque });
+  const av = b.a_venir || {};
+  const cls = (m) => (m >= 0 ? "vert" : "rouge");
+  zone.innerHTML = `<div class="kpis">
+      <div class="kpi"><div class="etiquette">Solde du compte</div><div class="valeur ${cls(b.solde)}" style="font-size:34px">${fmt(b.solde)}</div>
+        <div class="discret">suivi depuis le ${b.debut ? dateCourte(b.debut + "T12:00") : "début"}</div></div>
+      <div class="kpi"><div class="etiquette">Entrées ce mois-ci</div><div class="valeur vert">+${fmt(b.entrees_mois)}</div></div>
+      <div class="kpi"><div class="etiquette">Sorties ce mois-ci</div><div class="valeur rouge">−${fmt(b.sorties_mois)}</div></div>
+      <div class="kpi"><div class="etiquette">À venir</div><div class="discret" style="line-height:1.7">
+        ${av.factures ? `+${fmt(av.factures)} factures impayées<br>` : ""}${av.a_encaisser ? `+${fmt(av.a_encaisser)} commandes à encaisser<br>` : ""}
+        ${av.fournisseurs ? `−${fmt(av.fournisseurs)} à payer aux fournisseurs<br>` : ""}${av.avances ? `−${fmt(av.avances)} avances à rembourser` : ""}
+        ${!av.factures && !av.a_encaisser && !av.fournisseurs && !av.avances ? "Rien en attente." : ""}</div></div></div>
+    <div class="bloc"><div class="bloc-tete"><h2 class="titre-bloc">Mouvements</h2><span class="espace"></span>
+        <button class="btn petit" id="banque-ajuster">⚖️ Ajuster au solde réel</button>
+        <button class="btn petit principal" id="banque-ajout">+ Opération</button></div>
+      <p class="discret">Les recettes, dépenses, paies, dons et impôts de la compta s'ajoutent tout seuls. « + Opération » sert à ce qui n'est pas dans la compta (fonds de roulement, retrait, correction).</p>
+      <div id="banque-liste"></div>
+      ${b.mouvements.length >= nombreBanque ? '<div style="text-align:center;margin-top:10px"><button class="btn petit" id="banque-plus">Voir plus</button></div>' : ""}</div>`;
+  $("#banque-liste", zone).innerHTML = tableau(b.mouvements, [
+      { titre: "Date", rendu: (m) => dateCourte(m.date) },
+      { titre: "Opération", rendu: (m) => `${SOURCES_BANQUE[m.source] || ""} ${echapper(m.libelle)}` },
+      { titre: "Entrée", classe: "droite", rendu: (m) => (m.montant > 0 ? `<span class="vert">+${fmt(m.montant)}</span>` : "") },
+      { titre: "Sortie", classe: "droite", rendu: (m) => (m.montant < 0 ? `<span class="rouge">−${fmt(-m.montant)}</span>` : "") },
+      { titre: "Solde", classe: "droite", rendu: (m) => `<strong>${fmt(m.solde_apres)}</strong>` },
+    ], { vide: "Aucun mouvement.",
+      actions: (m) => (m.source === "banque" ? '<button class="btn petit icone" data-action="supprimer" title="Supprimer cette opération manuelle">✕</button>' : "") });
+  brancherActions($("#banque-liste", zone), () => b.mouvements, {
+    supprimer: async (m) => {
+      if (!(await confirmer(`Supprimer l'opération « ${m.libelle} » (${fmt(m.montant)}) ?`, "Supprimer"))) return;
+      await q(table("banque_operations").delete().eq("id", m.ref_id)); toast("Opération supprimée."); banque(zone);
+    },
+  });
+  const plus = $("#banque-plus", zone); if (plus) plus.onclick = () => { nombreBanque += 200; banque(zone); };
+  $("#banque-ajout", zone).onclick = async () => {
+    const ok = await formulaireEnFenetre("Opération sur le compte", [
+      { nom: "type", libelle: "Type", type: "choix", options: Object.entries(TYPES_OPERATION), defaut: "apport" },
+      { nom: "sens", libelle: "Sens", type: "choix", options: [["1", "Entrée (+)"], ["-1", "Sortie (−)"]], defaut: "1" },
+      { nom: "montant", libelle: "Montant ($)", type: "argent", requis: true },
+      { nom: "date", libelle: "Date", type: "date", requis: true, defaut: new Date().toISOString() },
+      { nom: "libelle", libelle: "Libellé", requis: true, plein: true, aide: "ex. Fonds de roulement, retrait…" },
+    ], {}, async (d) => {
+      if (!d.montant) throw new Error("Montant invalide.");
+      await rpc("banque_operation", { p: { type: d.type, libelle: d.libelle, date: d.date, montant: Number(d.sens) * d.montant } });
+    });
+    if (ok) { toast("Opération ajoutée."); banque(zone); }
+  };
+  $("#banque-ajuster", zone).onclick = async () => {
+    const ok = await formulaireEnFenetre("Ajuster au solde réel", [
+      { nom: "solde", libelle: "Solde affiché par la banque ($)", type: "argent", requis: true, plein: true,
+        aide: `La différence avec ${fmt(b.solde).replace(/\u202f|\u00a0/g, " ")} est ajoutée comme « correction ».` },
+    ], {}, async (d) => {
+      const e = await rpc("banque_ajuster", { p_solde_reel: d.solde });
+      toast(e ? `Correction de ${fmt(e)} ajoutée.` : "Le solde était déjà juste.");
+    });
+    if (ok) banque(zone);
+  };
 }
 
 // --- Corriger une vente de la caisse --------------------------------------------------------------------------

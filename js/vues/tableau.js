@@ -1,6 +1,6 @@
 // Tableau de bord : le mois en cours en un coup d'œil.
-import { facturerSiBesoin, rpc, q, table } from "../api.js?v=20261203181911";
-import { CATEGORIES_DEPENSE, dateFr, echapper, fmt, libelleMois, pourcent, toast, TYPES_CLIENT } from "../outils.js?v=20261203181911";
+import { facturerSiBesoin, rpc, q, table } from "../api.js?v=20261208031233";
+import { CATEGORIES_DEPENSE, dateFr, echapper, fmt, libelleMois, pourcent, toast, TYPES_CLIENT } from "../outils.js?v=20261208031233";
 
 function seuil(benefice, reglages) {
   const tranches = reglages?.tranches || [[50000, 0], [150000, 0.2], [null, 0.3]];
@@ -45,6 +45,7 @@ export async function afficher(vue) {
     <div class="titre-page"><h1>${echapper(libelleMois(m.mois))}</h1><span class="badge">mois en cours</span><span class="espace"></span>
       <a class="btn principal" href="#/caisse">🍔 Caisse</a></div>
     <div class="kpis">
+      ${t.banque != null ? `<a class="kpi" href="#/compta/banque" style="text-decoration:none;color:inherit"><div class="etiquette">🏦 Compte bancaire</div><div class="valeur ${t.banque < 0 ? "rouge" : ""}">${fmt(t.banque)}</div><div class="sous">solde actuel · voir les mouvements</div></a>` : ""}
       <div class="kpi"><div class="etiquette">Chiffre d'affaires</div><div class="valeur">${fmt(m.ca)}</div><div class="sous">Ventes du jour : ${fmt(t.ventes_jour.total)} (${t.ventes_jour.n})</div></div>
       <div class="kpi"><div class="etiquette">Bénéfice imposable</div><div class="valeur">${fmt(m.benefice)}</div><div class="sous">Dépenses déductibles : ${fmt(m.depenses_deductibles)}</div></div>
       <div class="kpi"><div class="etiquette">Impôt estimé</div><div class="valeur">${fmt(m.impot)}</div><div class="sous">Taux ${pourcent(m.taux)}</div></div>

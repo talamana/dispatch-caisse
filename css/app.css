@@ -73,7 +73,7 @@ h2.titre-bloc { font-family: "Anton", sans-serif; font-weight: 400; font-size: 2
 .onglets-page button[aria-selected="true"] { background: var(--rouge); border-color: var(--rouge); color: #fff; }
 
 /* KPI */
-.kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-bottom: 16px; }
 @media (max-width: 900px) { .kpis { grid-template-columns: repeat(2, 1fr); } }
 .kpi { background: var(--panneau); border: 1px solid var(--trait); border-radius: var(--rayon); padding: 14px 16px; }
 .kpi .etiquette { font-size: 12px; color: var(--discret); text-transform: uppercase; letter-spacing: 1px; }

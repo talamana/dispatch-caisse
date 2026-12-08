@@ -1,6 +1,6 @@
 // Versions imprimables (et enregistrables en PDF) : devis, factures, déclaration mensuelle.
-import { q, rpc, table } from "../api.js?v=20261203181911";
-import { dateFr, detailCA, detailDepenses, echapper, fmt, libelleMois, pourcent, TYPES_CLIENT } from "../outils.js?v=20261203181911";
+import { q, rpc, table } from "../api.js?v=20261208031233";
+import { dateFr, detailCA, detailDepenses, echapper, fmt, libelleMois, pourcent, TYPES_CLIENT } from "../outils.js?v=20261208031233";
 
 function entete(r, titre, infos) {
   return `<div class="entete-doc"><div class="societe"><strong>${echapper(r.entreprise)}</strong><div class="petit">Micro-entreprise — San Andreas</div>

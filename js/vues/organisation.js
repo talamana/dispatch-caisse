@@ -1,6 +1,6 @@
 // Tâches de l'équipe et agenda des rendez-vous.
-import { clients, nomsClients, q, table } from "../api.js?v=20261203181911";
-import { brancherActions, confirmer, dateFr, echapper, formulaireEnFenetre, tableau, toast } from "../outils.js?v=20261203181911";
+import { clients, nomsClients, q, table } from "../api.js?v=20261208031233";
+import { brancherActions, confirmer, dateFr, echapper, formulaireEnFenetre, tableau, toast } from "../outils.js?v=20261208031233";
 
 export async function afficher(vue) {
   vue.innerHTML = `<div class="page"><div class="titre-page"><h1>Tâches & agenda</h1></div>

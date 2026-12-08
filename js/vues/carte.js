@@ -1,7 +1,7 @@
 // Carte du restaurant (articles, tarifs) et réglages de l'entreprise (Art. III).
-import { definirCode, q, table } from "../api.js?v=20261203181911";
-import { LIEUX, lieuDAchat, lireComposition, normIngredient } from "../cuisine_calc.js?v=20261203181911";
-import { $, $$, brancherActions, confirmer, echapper, fenetre, fmt, formulaire, formulaireEnFenetre, lireFormulaire, tableau, toast } from "../outils.js?v=20261203181911";
+import { definirCode, q, table } from "../api.js?v=20261208031233";
+import { LIEUX, lieuDAchat, lireComposition, normIngredient } from "../cuisine_calc.js?v=20261208031233";
+import { $, $$, brancherActions, confirmer, echapper, fenetre, fmt, formulaire, formulaireEnFenetre, lireFormulaire, tableau, toast } from "../outils.js?v=20261208031233";
 
 export async function afficher(vue, params) {
   const onglet = ["tarifs", "ingredients", "reglages"].includes(params[0]) ? params[0] : "articles";

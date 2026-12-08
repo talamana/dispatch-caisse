@@ -1,9 +1,9 @@
 // Intérim (Art. III) : collaborateurs payés à la mission, paies, parts patronales.
-import { clients, nomsClients, q, rpc, table } from "../api.js?v=20261203181911";
+import { clients, nomsClients, q, rpc, table } from "../api.js?v=20261208031233";
 import {
   $, $$, bornesMois, brancherActions, confirmer, dateCourte, echapper, fenetre, fmt, formulaireEnFenetre, libelleMois, moisCourant,
   tableau, toast, versCentimes,
-} from "../outils.js?v=20261203181911";
+} from "../outils.js?v=20261208031233";
 
 const ONGLETS = [["missions", "Missions"], ["collaborateurs", "Collaborateurs"], ["paies", "Paies"], ["parts", "Parts patronales"]];
 const AVERTISSEMENT = "⚠️ A un contrat dans une autre structure : il doit être hors service de son autre emploi pendant la mission (Art. III).";

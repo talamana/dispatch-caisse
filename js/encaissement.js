@@ -1,6 +1,6 @@
 // Valider le paiement d'une commande directe : le revenu compte dans la compta à la date du paiement.
-import { rpc } from "./api.js?v=20261203181911";
-import { $, depuisChamp, echapper, fenetre, fmt, toast, versChamp } from "./outils.js?v=20261203181911";
+import { rpc } from "./api.js?v=20261208031233";
+import { $, depuisChamp, echapper, fenetre, fmt, toast, versChamp } from "./outils.js?v=20261208031233";
 
 export async function encaisserVente(v, par = null) {
   const ok = await fenetre({
