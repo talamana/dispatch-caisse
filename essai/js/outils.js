@@ -232,9 +232,13 @@ export const options = (dico) => Object.entries(dico);
 
 // --- Bilan détaillé (écran et déclaration imprimée) ------------------------------------------------------
 // [libellé, détail, montant] : qui a payé (par client) et à qui / pour quoi on a dépensé
+// types de revenus qui ne sont pas des clients (apports de fonds propres, déclarés comme revenu)
+export const libelleTypeCA = (k) => TYPES_CLIENT[k] || ({ apport: "Apports de fonds propres" })[k] || k;
 export function detailCA(b) {
-  if (!b.ca_par_client) return Object.entries(b.ca_par_type || {}).map(([k, v]) => [`Recettes — ${TYPES_CLIENT[k] || k}`, "", v]);
-  return b.ca_par_client.map((c) => [c.client, `${TYPES_CLIENT[c.type] || c.type} · ${c.n} paiement${c.n > 1 ? "s" : ""}`, c.montant]);
+  if (!b.ca_par_client) return Object.entries(b.ca_par_type || {}).map(([k, v]) => [`Recettes — ${libelleTypeCA(k)}`, "", v]);
+  return b.ca_par_client.map((c) => (c.type === "apport"
+    ? [c.client, `Fonds propres versés sur le compte · ${c.n} apport${c.n > 1 ? "s" : ""}`, c.montant]
+    : [c.client, `${libelleTypeCA(c.type)} · ${c.n} paiement${c.n > 1 ? "s" : ""}`, c.montant]));
 }
 export function detailDepenses(b, quoi) {   // quoi : "deductibles" | "autres"
   if (!b.depenses_detail) {

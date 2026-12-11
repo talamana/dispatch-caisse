@@ -1,6 +1,6 @@
 // Clients : fiches, chiffre d'affaires, factures en attente.
-import { oublierClients, q, table } from "../api.js?v=20261208031233";
-import { brancherActions, confirmer, echapper, fmt, formulaireEnFenetre, options, tableau, toast, TYPES_CLIENT } from "../outils.js?v=20261208031233";
+import { oublierClients, q, table } from "../api.js?v=20261211184054";
+import { brancherActions, confirmer, echapper, fmt, formulaireEnFenetre, options, tableau, toast, TYPES_CLIENT } from "../outils.js?v=20261211184054";
 
 const champs = (tous, soi = null) => [
   { nom: "nom", libelle: "Nom", requis: true },

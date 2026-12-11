@@ -1,11 +1,11 @@
 // Compta : bilan et déclaration (Art. III), ventes de la caisse, recettes, dépenses, dons.
-import { clients, nomsClients, q, rpc, table } from "../api.js?v=20261208031233";
-import { encaisserVente } from "../encaissement.js?v=20261208031233";
+import { clients, nomsClients, q, rpc, table } from "../api.js?v=20261211184054";
+import { encaisserVente } from "../encaissement.js?v=20261211184054";
 import {
   $, BENEFICIAIRES, bornesMois, brancherActions, CATEGORIES_DEPENSE, confirmer, dateCourte, dateFr, decalerMois, detailCA, detailDepenses, echapper,
   depuisChamp, fenetre, fmt, formulaireEnFenetre, libelleMois, messageErreur, moisCourant, NATURES_DON, options, pourcent, tableau, toast, TYPES_CLIENT,
   versChamp,
-} from "../outils.js?v=20261208031233";
+} from "../outils.js?v=20261211184054";
 
 const ONGLETS = [["banque", "🏦 Compte bancaire"], ["bilan", "Bilan & déclaration"], ["ventes", "Ventes caisse"], ["recettes", "Recettes"], ["depenses", "Dépenses"], ["dons", "Dons"]];
 let mois = moisCourant();
@@ -29,7 +29,7 @@ export async function afficher(vue, params) {
 
 // --- Compte bancaire ----------------------------------------------------------------------------------------
 const SOURCES_BANQUE = { banque: "🏦", recette: "💵", depense: "🧾", paie: "👷", part_patronale: "🏛️", don: "🎁", impot: "🏛️" };
-const TYPES_OPERATION = { apport: "Apport (fonds de roulement)", retrait: "Retrait", correction: "Correction", autre: "Autre" };
+const TYPES_OPERATION = { apport: "Apport de fonds propres (déclaré comme revenu)", retrait: "Retrait", correction: "Correction", autre: "Autre" };
 let nombreBanque = 100;
 async function banque(zone) {
   const b = await rpc("banque", { p_nombre: nombreBanque });
@@ -47,7 +47,7 @@ async function banque(zone) {
     <div class="bloc"><div class="bloc-tete"><h2 class="titre-bloc">Mouvements</h2><span class="espace"></span>
         <button class="btn petit" id="banque-ajuster">⚖️ Ajuster au solde réel</button>
         <button class="btn petit principal" id="banque-ajout">+ Opération</button></div>
-      <p class="discret">Les recettes, dépenses, paies, dons et impôts de la compta s'ajoutent tout seuls. « + Opération » sert à ce qui n'est pas dans la compta (fonds de roulement, retrait, correction).</p>
+      <p class="discret">Les recettes, dépenses, paies, dons et impôts de la compta s'ajoutent tout seuls. « + Opération » sert au reste : apport de fonds propres (compté comme un revenu dans la déclaration du mois), retrait, correction.</p>
       <div id="banque-liste"></div>
       ${b.mouvements.length >= nombreBanque ? '<div style="text-align:center;margin-top:10px"><button class="btn petit" id="banque-plus">Voir plus</button></div>' : ""}</div>`;
   $("#banque-liste", zone).innerHTML = tableau(b.mouvements, [

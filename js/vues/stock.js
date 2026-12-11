@@ -1,11 +1,11 @@
 // Stock & achats (gérants) : stock par logement, stock de base et « à commander », inventaire,
 // achats (Raven / Sunny payés le lundi, supérette avancée par un gérant), dettes et remboursements.
-import { q, rpc, table } from "../api.js?v=20261208031233";
-import { lieuDAchat, prixChez } from "../cuisine_calc.js?v=20261208031233";
+import { q, rpc, table } from "../api.js?v=20261211184054";
+import { lieuDAchat, prixChez } from "../cuisine_calc.js?v=20261211184054";
 import {
   $, $$, brancherActions, confirmer, dateCourte, depuisChamp, echapper, fenetre, FOURNISSEURS, fmt, formulaireEnFenetre, messageErreur,
   PAIEMENTS_ACHAT, PAYE_A_LA_SEMAINE, tableau, toast, versCentimes, enDollars, versChamp,
-} from "../outils.js?v=20261208031233";
+} from "../outils.js?v=20261211184054";
 
 const ONGLETS = [["stock", "📦 Stock"], ["commander", "🛒 À commander"], ["achats", "🚚 Achats & dettes"], ["inventaire", "📝 Inventaire"], ["logements", "🏠 Logements"]];
 const nb = (v) => (Math.round(Number(v || 0) * 100) / 100).toLocaleString("fr-FR");

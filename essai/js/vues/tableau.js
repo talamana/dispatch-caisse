@@ -1,6 +1,6 @@
 // Tableau de bord : le mois en cours en un coup d'œil.
 import { facturerSiBesoin, rpc, q, table } from "../api.js";
-import { CATEGORIES_DEPENSE, dateFr, echapper, fmt, libelleMois, pourcent, toast, TYPES_CLIENT } from "../outils.js";
+import { CATEGORIES_DEPENSE, dateFr, echapper, fmt, libelleMois, libelleTypeCA, pourcent, toast, TYPES_CLIENT } from "../outils.js";
 
 function seuil(benefice, reglages) {
   const tranches = reglages?.tranches || [[50000, 0], [150000, 0.2], [null, 0.3]];
@@ -39,7 +39,7 @@ export async function afficher(vue) {
   if (t.taches_en_retard) alertes.push(`📌 ${t.taches_en_retard} tâche(s) en retard <a href="#/organisation">Voir →</a>`);
 
   const deps = Object.entries(m.deductibles_par_categorie || {}).map(([k, v]) => `<li>${echapper(CATEGORIES_DEPENSE[k] || k)} <span class="discret" style="margin-left:auto">${fmt(v)}</span></li>`).join("");
-  const ca = Object.entries(m.ca_par_type || {}).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<li>${echapper(TYPES_CLIENT[k] || k)} <span class="discret" style="margin-left:auto">${fmt(v)}</span></li>`).join("");
+  const ca = Object.entries(m.ca_par_type || {}).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<li>${echapper(libelleTypeCA(k))} <span class="discret" style="margin-left:auto">${fmt(v)}</span></li>`).join("");
 
   vue.innerHTML = `<div class="page">
     <div class="titre-page"><h1>${echapper(libelleMois(m.mois))}</h1><span class="badge">mois en cours</span><span class="espace"></span>

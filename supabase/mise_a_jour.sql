@@ -334,13 +334,23 @@ declare
   m text := coalesce(p_mois, mois_courant()); b record;
   ca bigint; ca_types jsonb; ded bigint; ded_cat jsonb; nonded bigint; attente bigint;
   v_paies bigint; v_parts bigint; v_dons bigint; benef bigint; imp record; decl declarations;
-  ca_clients jsonb; dep_detail jsonb;
+  ca_clients jsonb; dep_detail jsonb; apports bigint := 0; n_apports int := 0;
 begin
   perform exiger_gerant();
   select * into b from bornes_mois(m);
   select coalesce(sum(montant), 0) into ca from recettes where date >= b.debut and date < b.fin;
   select coalesce(jsonb_object_agg(type_client, s), '{}') into ca_types
     from (select type_client, sum(montant) s from recettes where date >= b.debut and date < b.fin group by 1) x;
+  -- Apports de fonds propres (Compte bancaire > « Apport ») : déclarés comme un revenu du mois
+  if to_regclass('public.banque_operations') is not null then
+    execute 'select coalesce(sum(montant), 0), count(*) from banque_operations
+              where type = ''apport'' and montant > 0 and date >= $1 and date < $2'
+      into apports, n_apports using b.debut, b.fin;
+  end if;
+  if apports > 0 then
+    ca := ca + apports;
+    ca_types := ca_types || jsonb_build_object('apport', apports);
+  end if;
   select coalesce(sum(montant) filter (where categorie <> 'non_deductible' and (categorie <> 'autre' or validee_mairie)), 0),
          coalesce(sum(montant) filter (where categorie = 'non_deductible'), 0),
          coalesce(sum(montant) filter (where categorie = 'autre' and not validee_mairie), 0)
@@ -363,7 +373,9 @@ begin
            coalesce(c.type, r.type_client) as type, count(*) as n, sum(r.montant) as montant
       from recettes r left join clients c on c.id = r.client_id
      where r.date >= b.debut and r.date < b.fin
-     group by 1, 2) x;
+     group by 1, 2
+    union all
+    select 'Apports de fonds propres', 'apport', n_apports, apports where apports > 0) x;
   select coalesce(jsonb_agg(x order by x.deductible desc, x.categorie, x.montant desc), '[]') into dep_detail from (
     select y.categorie, y.libelle, case when y.a_fournisseur then string_agg(distinct y.intitule, ' · ') end as details,
            count(*) as n, sum(y.montant) as montant, y.deductible, y.en_attente
@@ -1422,6 +1434,10 @@ begin
   perform exiger_gerant();
   if mt = 0 then raise exception 'Montant invalide.'; end if;
   if coalesce(trim(p ->> 'libelle'), '') = '' then raise exception 'Indique un libellé.'; end if;
+  if coalesce(p ->> 'type', 'autre') = 'apport' and mt > 0 and exists (select 1 from declarations
+       where mois = to_char(coalesce(nullif(p ->> 'date', '')::timestamptz, now()) at time zone fuseau(), 'YYYY-MM')) then
+    raise exception 'Un apport compte comme un revenu, et ce mois est déjà déclaré : choisis la date réelle du dépôt.';
+  end if;
   insert into banque_operations (date, montant, type, libelle, par)
   values (coalesce(nullif(p ->> 'date', '')::timestamptz, now()), mt, coalesce(nullif(p ->> 'type', ''), 'autre'),
           left(trim(p ->> 'libelle'), 200), nullif(left(trim(coalesce(p ->> 'par', '')), 60), ''))

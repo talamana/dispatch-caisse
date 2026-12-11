@@ -1,6 +1,6 @@
 // Caisse : accessible sans code. Les prix sont recalculés par la base (fonction encaisser).
-import { rpc } from "../api.js?v=20261208031233";
-import { $, $$, echapper, fenetre, fmt, messageErreur, TYPES_CLIENT, toast } from "../outils.js?v=20261208031233";
+import { rpc } from "../api.js?v=20261211184054";
+import { $, $$, echapper, fenetre, fmt, messageErreur, TYPES_CLIENT, toast } from "../outils.js?v=20261211184054";
 
 const memoire = {
   lire(cle, defaut) { try { const v = localStorage.getItem(cle); return v === null ? defaut : JSON.parse(v); } catch { return defaut; } },

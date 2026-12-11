@@ -1,18 +1,18 @@
 // Routeur du site : #/caisse (libre) et l'espace gérant (code).
-import { connecter, deconnecter, definirCode, etatAcces, sessionActive } from "./api.js?v=20261208031233";
-import { $, echapper, messageErreur, toast } from "./outils.js?v=20261208031233";
+import { connecter, deconnecter, definirCode, etatAcces, sessionActive } from "./api.js?v=20261211184054";
+import { $, echapper, messageErreur, toast } from "./outils.js?v=20261211184054";
 
 const PAGES = [
-  { id: "caisse", titre: "Caisse", libre: true, module: () => import("./vues/caisse.js?v=20261208031233") },
-  { id: "cuisine", titre: "Cuisine", libre: true, module: () => import("./vues/cuisine.js?v=20261208031233") },
-  { id: "tableau", titre: "Tableau de bord", module: () => import("./vues/tableau.js?v=20261208031233") },
-  { id: "compta", titre: "Compta", module: () => import("./vues/compta.js?v=20261208031233") },
-  { id: "factures", titre: "Devis & factures", module: () => import("./vues/documents.js?v=20261208031233") },
-  { id: "clients", titre: "Clients", module: () => import("./vues/clients.js?v=20261208031233") },
-  { id: "stock", titre: "Stock & achats", module: () => import("./vues/stock.js?v=20261208031233") },
-  { id: "interim", titre: "Intérim", module: () => import("./vues/interim.js?v=20261208031233") },
-  { id: "organisation", titre: "Tâches & agenda", module: () => import("./vues/organisation.js?v=20261208031233") },
-  { id: "carte", titre: "Carte & réglages", module: () => import("./vues/carte.js?v=20261208031233") },
+  { id: "caisse", titre: "Caisse", libre: true, module: () => import("./vues/caisse.js?v=20261211184054") },
+  { id: "cuisine", titre: "Cuisine", libre: true, module: () => import("./vues/cuisine.js?v=20261211184054") },
+  { id: "tableau", titre: "Tableau de bord", module: () => import("./vues/tableau.js?v=20261211184054") },
+  { id: "compta", titre: "Compta", module: () => import("./vues/compta.js?v=20261211184054") },
+  { id: "factures", titre: "Devis & factures", module: () => import("./vues/documents.js?v=20261211184054") },
+  { id: "clients", titre: "Clients", module: () => import("./vues/clients.js?v=20261211184054") },
+  { id: "stock", titre: "Stock & achats", module: () => import("./vues/stock.js?v=20261211184054") },
+  { id: "interim", titre: "Intérim", module: () => import("./vues/interim.js?v=20261211184054") },
+  { id: "organisation", titre: "Tâches & agenda", module: () => import("./vues/organisation.js?v=20261211184054") },
+  { id: "carte", titre: "Carte & réglages", module: () => import("./vues/carte.js?v=20261211184054") },
 ];
 
 let session = null;
@@ -90,7 +90,7 @@ async function afficher() {
   $("#vue").replaceChildren(vue);
   if (id === "imprimer") {
     if (!session) return pageConnexion(vue);
-    const m = await import("./vues/imprimer.js?v=20261208031233");
+    const m = await import("./vues/imprimer.js?v=20261211184054");
     nettoyage = await m.afficher(vue, params);
     return;
   }
@@ -121,7 +121,7 @@ if (window.DISPATCH?.essai) {
   document.body.classList.add("essai");
   $("#essai-zero").onclick = async () => {
     if (!confirm("Effacer toutes les données de test de cet appareil et repartir des données d'exemple ?")) return;
-    (await import("./essai/backend.js?v=20261208031233")).reinitialiser();
+    (await import("./essai/backend.js?v=20261211184054")).reinitialiser();
   };
   $("#vue").innerHTML = `<div class="page"><div class="vide">🧪 Préparation de la base de test… (quelques secondes la première fois)</div></div>`;
 }
